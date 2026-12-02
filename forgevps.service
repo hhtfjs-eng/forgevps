@@ -1,0 +1,17 @@
+[Unit]
+Description=ForgeVPS Discord bot (prefix-command VPS manager)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/forgevps
+ExecStart=/opt/forgevps/venv/bin/python -m bot.main
+Restart=always
+RestartSec=5
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

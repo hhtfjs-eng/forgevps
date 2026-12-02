@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets and runtime data
+.env
+*.db
+*.db-wal
+*.db-shm
+*.db.bak
+
+# Tooling
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Logs and backups
+logs/
+backups/
+*.log
