@@ -10,11 +10,11 @@ import logging
 from typing import Dict
 
 from . import cloudflare, pinggy, ssh, sshx
-from .cloudflare import CloudflareError
 from ..core.resources import family_for
 from ..core.timeutil import utcnow_iso
 
 log = logging.getLogger(__name__)
+
 
 
 async def _record_tunnel(bot, vps_id: int, kind: str, status: str,
@@ -96,7 +96,7 @@ async def provision_vps(bot, vps) -> Dict[str, object]:
                         await _record_tunnel(bot, vps.id, "cloudflare", "active")
                         summary["cloudflare"] = "named tunnel active"
                     else:
-                        raise CloudflareError("cloudflared process is not running")
+                        raise cloudflare.CloudflareError("cloudflared process is not running")
                 else:
                     url = await cloudflare.start_quick_tunnel(backend, vps.container_name)
                     await _record_tunnel(bot, vps.id, "cloudflare", "active", url=url)

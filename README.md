@@ -14,8 +14,9 @@ any other VPS bot.
   application commands are registered anywhere.
 - **Local node only** - auto-detects `incus` or `lxd`; containers are created
   on the same host. No remote/multi-node mode by design.
-- **Fast creation** - OS images are cached by the installer; deployment time is
-  measured with `time.perf_counter()` and the real value is shown in Discord.
+- **Fast creation** - OS images are cached locally after their first use;
+  deployment time is measured with `time.perf_counter()` and the real value is
+  shown in Discord.
 - **Verified OS catalog** - an image is only shown to users after its
   availability was verified against the backend (cached locally or confirmed
   on the remote image server).
@@ -54,23 +55,26 @@ Run `!node` to see which images are verified on your node right now.
 ## Install
 
 ```bash
-git clone https://github.com/<your-account>/forgevps /opt/forgevps
+git clone https://github.com/hhtfjs-eng/forgevps /opt/forgevps
 cd /opt/forgevps
 sudo bash install.sh
 ```
 
-The installer asks five questions and keeps previous answers as defaults, so
-re-running it never destroys your configuration:
+The installer clears the screen and asks exactly three questions, keeping
+previous answers as defaults, so re-running it never destroys your
+configuration:
 
-1. Discord bot token (input hidden)
-2. Command prefix (default `!`)
-3. Main administrator Discord user ID
-4. Public IPv4 of the server (auto-detected when you press Enter)
-5. Storage pool (auto-detected from `incus`/`lxd`)
+1. Discord bot token (pasted input is hidden)
+2. Main administrator Discord user ID
+3. Command prefix (default `!`)
 
-It then writes `/root/.env` (mode `600`), creates the Python virtualenv,
-pre-pulls all supported images, installs the `forgevps.service` systemd unit
-and prints a summary that reflects the *actual* result of every check.
+It then writes `/opt/forgevps/.env` and `/root/.env` (both mode `600`),
+creates the Python virtualenv, installs the `forgevps.service` systemd unit
+and prints a summary that reflects the *actual* result of every check. The
+LXD/Incus daemon is started and initialised automatically; if it cannot be
+reached the install still completes and the exact fix commands are printed.
+Images are not pre-pulled: the first `!create` for an OS downloads its image
+once and caches it locally, so the installer stays fast.
 
 ## Commands
 
@@ -140,9 +144,10 @@ the latest AI health check.
 
 ## Configuration
 
-All settings live in `/root/.env` (mode `600`); see `.env.example` for the
-full reference. Highlights: `DISCORD_TOKEN`, `BOT_PREFIX`, `MAIN_ADMIN_ID`,
-`SERVER_IP`, `STORAGE_POOL`, `LXD_BACKEND=auto|incus|lxd`,
+All settings live in `/opt/forgevps/.env` (mode `600`, also synced to
+`/root/.env`); see `.env.example` for the full reference. Highlights:
+`DISCORD_TOKEN`, `BOT_PREFIX`, `MAIN_ADMIN_ID`, `SERVER_IP` (leave empty on
+IPv6-only or NAT hosts), `STORAGE_POOL`, `LXD_BACKEND=auto|incus|lxd`,
 `MAX_VPS_PER_USER`, `DEFAULT_EXPIRY_DAYS`, `PURGE_AFTER_DAYS`,
 `TUNNEL_ENABLED`, `AI_AGENT_*`.
 
