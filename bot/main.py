@@ -27,6 +27,7 @@ from .core.expiration import ExpirationService
 from .core.networking import detect_public_ip
 from .core.resources import ImageCatalog
 from .database import Database, apply_migrations
+from .database.migrations import utcnow
 from .integrations.ai_health import AIHealthAgent
 
 log = logging.getLogger("forgevps")
@@ -62,9 +63,12 @@ class ForgeVPSBot(commands.Bot):
 
         await self.db.execute(
             "INSERT INTO nodes(id, name, backend, storage_pool, public_ip, created_at) "
-            "VALUES(1, 'local', ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+            "VALUES(1, 'local', ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET "
+            "backend = excluded.backend, storage_pool = excluded.storage_pool, "
+            "public_ip = excluded.public_ip",
             (self.config.backend, self.config.storage_pool,
-             self.config.server_ip, self.config.db_path),
+             self.config.server_ip, utcnow()),
         )
 
         # Local container backend (only node support).
