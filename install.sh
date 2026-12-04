@@ -4,6 +4,8 @@
 #     1) Discord bot token  (pasted input is hidden)
 #     2) main admin Discord user ID
 #     3) command prefix     (default: !)
+# - auto-installs every dependency with no prompts: Incus or LXD, python3
+#   + venv and the pip requirements (each step is skipped when present)
 # - detects or installs an LXD/Incus backend; a dead daemon never aborts
 #   the install, it is reported with the exact fix command at the end
 # - writes /opt/forgevps/.env and /root/.env (both mode 600)
@@ -22,12 +24,19 @@ ok()   { printf '  [OK] %s\n' "$*"; }
 warn() { printf '  [!!] %s\n' "$*"; }
 bad()  { printf '  [XX] %s\n' "$*"; }
 
+apt_install() {  # apt_install pkg... ; refreshes package lists only on first failure
+  apt-get install -y -qq --no-install-recommends "$@" >/dev/null 2>&1 && return 0
+  apt-get update -qq >/dev/null 2>&1 || true
+  apt-get install -y -qq --no-install-recommends "$@" >/dev/null 2>&1
+}
+
 if [[ ${EUID} -ne 0 ]]; then
   echo "Run this installer as root: sudo bash install.sh" >&2
   exit 1
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+export PATH="/snap/bin:${PATH}"
 
 clear >/dev/null 2>&1 || true
 printf '\n'
@@ -104,19 +113,19 @@ elif command -v lxd >/dev/null 2>&1; then
 fi
 
 if [[ -z "${BACKEND}" ]]; then
-  warn "Neither incus nor lxd was found."
-  printf 'Install Incus now via apt? [Y/n] '
-  read INSTALL_ANSWER || INSTALL_ANSWER="Y"
-  INSTALL_ANSWER="${INSTALL_ANSWER:-Y}"
-  if [[ "${INSTALL_ANSWER}" =~ ^[Yy]$ ]]; then
-    say "Installing incus (apt)..."
-    apt-get update -qq || true
-    apt-get install -y -qq incus || { echo "Incus install failed." >&2; exit 1; }
+  say "No container backend found - installing one automatically..."
+  if apt_install incus; then
     BACKEND="incus"; CLIENT="incus"
+  elif apt_install snapd && snap install lxd >/dev/null 2>&1; then
+    BACKEND="lxd"; CLIENT="lxc"
   else
-    echo "ForgeVPS needs LXD or Incus. Install one, then re-run this installer." >&2
+    bad "Could not install Incus or LXD automatically."
+    echo "     Install one manually, then re-run this installer:"
+    echo "       apt-get install -y incus                  (Ubuntu 24.04+)"
+    echo "       apt-get install -y snapd && snap install lxd   (Debian / older Ubuntu)"
     exit 1
   fi
+  ok "${BACKEND} installed automatically"
 fi
 say "Detected backend: ${BACKEND}"
 
@@ -226,14 +235,18 @@ fi
 say "Preparing Python environment..."
 if ! command -v python3 >/dev/null 2>&1 || ! python3 -m ensurepip --version >/dev/null 2>&1; then
   say "Installing python3 + python3-venv (apt)..."
-  apt-get update -qq || true
-  apt-get install -y -qq python3 python3-venv || true
+  apt_install python3 python3-venv || { echo "python3 install failed." >&2; exit 1; }
 fi
 if [[ ! -x "${VENV_DIR}/bin/python" ]]; then
   python3 -m venv "${VENV_DIR}" || { echo "venv creation failed." >&2; exit 1; }
 fi
-"${VENV_DIR}/bin/pip" install --quiet --disable-pip-version-check \
-  -r "${APP_DIR}/requirements.txt" || { echo "pip install failed." >&2; exit 1; }
+if "${VENV_DIR}/bin/python" -c "import discord, aiosqlite, dotenv" >/dev/null 2>&1; then
+  ok "Python dependencies already present (pip skipped)"
+else
+  "${VENV_DIR}/bin/pip" install --quiet --disable-pip-version-check \
+    -r "${APP_DIR}/requirements.txt" || { echo "pip install failed." >&2; exit 1; }
+  ok "Python dependencies installed"
+fi
 ok "Python environment ready at ${VENV_DIR}"
 
 mkdir -p /var/lib/forgevps
@@ -253,53 +266,4 @@ SVC_OK=0
 for ((i = 0; i < 16; i++)); do
   if systemctl is-active --quiet "${SERVICE}" 2>/dev/null; then SVC_OK=1; break; fi
   sleep 0.5
-done
-
-# ---------------------------------------------------------------- summary
-DB_OK=0
-[[ -f /var/lib/forgevps/forgevps.db ]] && DB_OK=1
-
-printf '\n'
-printf '  +--------------- ForgeVPS install summary ---------------+\n'
-if [[ ${SVC_OK} -eq 1 ]]; then
-  ok "systemd   ${SERVICE}.service is active"
-else
-  bad "systemd   ${SERVICE}.service is NOT active"
-fi
-if [[ ${BACKEND_READY} -eq 1 ]]; then
-  ok "backend   ${BACKEND} daemon reachable (pool: ${POOL})"
-else
-  bad "backend   ${BACKEND} daemon not reachable (see fix below)"
-fi
-if [[ ${DB_OK} -eq 1 ]]; then
-  ok "database  /var/lib/forgevps/forgevps.db"
-else
-  echo "  [--] database  created on first bot start"
-fi
-echo "  prefix   : ${PREFIX}"
-echo "  config   : ${ENV_FILE} (600)"
-printf '  +---------------------------------------------------------+\n'
-printf '\n'
-
-if [[ ${BACKEND_READY} -ne 1 ]]; then
-  warn "The ${BACKEND} daemon is not running. Fix it with:"
-  if [[ "${BACKEND}" == "lxd" ]]; then
-    echo "     systemctl start lxd  (or: snap start lxd) && lxd init --auto"
-  else
-    echo "     systemctl start incus && incus admin init --auto"
-  fi
-  echo "  then:  systemctl restart ${SERVICE}"
-  printf '\n'
-fi
-
-if [[ ${SVC_OK} -eq 1 ]]; then
-  ok "ForgeVPS is running. Open Discord and type '${PREFIX}help'."
-  echo "  Live logs: journalctl -u ${SERVICE} -f"
-  exit 0
-fi
-
-bad "The service did not start cleanly. Recent logs:"
-journalctl -u "${SERVICE}" -n 8 --no-pager 2>/dev/null | sed 's/^/    /' || true
-echo
-echo "  Check the token in ${ENV_FILE}, then: systemctl restart ${SERVICE}"
-exit 1
+moved

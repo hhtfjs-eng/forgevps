@@ -1,10 +1,12 @@
 """Supported OS images, verification catalog and capacity checks.
 
 Only images whose existence is verified against the backend (cached locally
-or present on their remote) are shown to users.
+or present on their remote) are shown to users.  All images are verified in
+parallel, so the catalog is ready in a couple of seconds.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Optional, Set
@@ -64,18 +66,26 @@ class ImageCatalog:
         self._refreshing = True
         try:
             cached = await self.backend.cached_images()
-            available: Set[str] = set()
-            for key, meta in SUPPORTED_IMAGES.items():
+
+            async def _verify(key: str, meta: Dict[str, str]) -> Optional[str]:
                 # cached locally (fast path) or verified on the remote server
                 aliases = {key, meta["ref"], meta["ref"].split(":", 1)[1]}
                 if aliases & cached:
-                    available.add(key)
-                    continue
+                    return key
                 if await self.backend.image_available(meta["ref"]):
-                    available.add(key)
+                    return key
+                return None
+
+            # All images are verified concurrently: one image takes as long
+            # as the slowest probe instead of the sum of all probes.
+            results = await asyncio.gather(
+                *(_verify(key, meta) for key, meta in SUPPORTED_IMAGES.items()),
+                return_exceptions=True,
+            )
+            available = {r for r in results if isinstance(r, str)}
             self._available = available
             self.refreshed_at = datetime.now(timezone.utc).isoformat()
-            log.info("Image catalog refreshed: %s", ", ".join(sorted(available)))
+            log.info("Image catalog refreshed: %s", ", ".join(sorted(available)) or "none")
             return set(available)
         finally:
             self._refreshing = False

@@ -1,7 +1,9 @@
 """VPS deployment service with real timing via ``time.perf_counter``.
 
 The service never reports fake success: every step either really happened
-or an exception is raised and recorded.
+or an exception is raised and recorded.  ``lxc launch`` downloads and caches
+a missing image by itself, so no separate pre-pull step is performed and
+deployment stays as fast as possible.
 """
 from __future__ import annotations
 
@@ -107,9 +109,6 @@ class DeploymentService:
             self.config.max_vps_per_user,
         )
 
-        if self.catalog is not None:
-            await self.catalog.ensure_cached(image_key)
-
         t0 = time.perf_counter()
         name = await self._unique_name()
         password = generate_password()
@@ -140,8 +139,12 @@ class DeploymentService:
             raise DeploymentError(f"Container creation failed after {elapsed} ms: {exc}") from exc
 
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        disk_applied = await self.backend.set_disk_limit(name, disk_gb)
-        ip = await self.backend.wait_ipv4(name, timeout=6)
+        # Disk limit and IP discovery run in parallel (not sequentially) and
+        # stay outside the measured launch time.
+        disk_applied, ip = await asyncio.gather(
+            self.backend.set_disk_limit(name, disk_gb),
+            self.backend.wait_ipv4(name, timeout=6),
+        )
 
         await self.db.execute(
             "UPDATE vps SET status = 'running', deployment_ms = ?, last_error = NULL "
@@ -169,8 +172,6 @@ class DeploymentService:
         except CommandError as exc:
             log.warning("Reinstall: deleting old container %s: %s", vps.container_name, exc)
         try:
-            if self.catalog is not None:
-                await self.catalog.ensure_cached(vps.os)
             await self.backend.create(
                 vps.container_name, vps.os, ram_mb=vps.ram_mb, cpu=vps.cpu,
                 storage_pool=self.backend.storage_pool,

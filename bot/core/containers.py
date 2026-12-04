@@ -151,8 +151,11 @@ class ContainerBackend:
         cpu: int,
         storage_pool: str,
     ) -> None:
+        # ``launch`` downloads-and-caches a missing image by itself, so no
+        # separate pre-pull step is ever needed.  --quiet skips progress bars.
         args = [
             "launch",
+            "--quiet",
             image,
             name,
             "--storage",
