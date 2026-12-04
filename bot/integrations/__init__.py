@@ -78,7 +78,7 @@ async def provision_vps(bot, vps) -> Dict[str, object]:
             log.error("Pinggy failed for %s: %s", vps.container_name, exc)
 
         try:
-            url = await sshx.start_sshx(backend, vps.container_name)
+            url = await sshx.start_sshx(backend, vps.container_name, family)
             await _record_tunnel(bot, vps.id, "sshx", "active", url=url)
             summary["sshx"] = url
         except Exception as exc:
