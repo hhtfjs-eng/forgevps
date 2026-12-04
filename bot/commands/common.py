@@ -51,10 +51,13 @@ async def send_error(ctx, message: str, detail: str = "") -> None:
     await ctx.send(embed=embed)
 
 
-def clamp(value: int, low: int, high: int, name: str) -> int:
-    if value < low or value > high:
-        raise UserInputError(f"{name} must be between {low} and {high} (got {value}).")
-    return value
+def clamp(value: int, low: int, high: int, name: str = "") -> int:
+    """Clamp a numeric argument into its allowed range.
+
+    The applied value is always shown to the user before deployment, so an
+    out-of-range request never aborts the command with a hard error.
+    """
+    return max(low, min(high, value))
 
 
 def is_admin_sync(ctx) -> bool:

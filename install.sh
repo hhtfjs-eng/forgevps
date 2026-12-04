@@ -266,4 +266,53 @@ SVC_OK=0
 for ((i = 0; i < 16; i++)); do
   if systemctl is-active --quiet "${SERVICE}" 2>/dev/null; then SVC_OK=1; break; fi
   sleep 0.5
-moved
+done
+
+# ---------------------------------------------------------------- summary
+DB_OK=0
+[[ -f /var/lib/forgevps/forgevps.db ]] && DB_OK=1
+
+printf '\n'
+printf '  +--------------- ForgeVPS install summary ---------------+\n'
+if [[ ${SVC_OK} -eq 1 ]]; then
+  ok "systemd   ${SERVICE}.service is active"
+else
+  bad "systemd   ${SERVICE}.service is NOT active"
+fi
+if [[ ${BACKEND_READY} -eq 1 ]]; then
+  ok "backend   ${BACKEND} daemon reachable (pool: ${POOL})"
+else
+  bad "backend   ${BACKEND} daemon not reachable (see fix below)"
+fi
+if [[ ${DB_OK} -eq 1 ]]; then
+  ok "database  /var/lib/forgevps/forgevps.db"
+else
+  echo "  [--] database  created on first bot start"
+fi
+echo "  prefix   : ${PREFIX}"
+echo "  config   : ${ENV_FILE} (600)"
+printf '  +---------------------------------------------------------+\n'
+printf '\n'
+
+if [[ ${BACKEND_READY} -ne 1 ]]; then
+  warn "The ${BACKEND} daemon is not running. Fix it with:"
+  if [[ "${BACKEND}" == "lxd" ]]; then
+    echo "     systemctl start lxd  (or: snap start lxd) && lxd init --auto"
+  else
+    echo "     systemctl start incus && incus admin init --auto"
+  fi
+  echo "  then:  systemctl restart ${SERVICE}"
+  printf '\n'
+fi
+
+if [[ ${SVC_OK} -eq 1 ]]; then
+  ok "ForgeVPS is running. Open Discord and type '${PREFIX}help'."
+  echo "  Live logs: journalctl -u ${SERVICE} -f"
+  exit 0
+fi
+
+bad "The service did not start cleanly. Recent logs:"
+journalctl -u "${SERVICE}" -n 8 --no-pager 2>/dev/null | sed 's/^/    /' || true
+echo
+echo "  Check the token in ${ENV_FILE}, then: systemctl restart ${SERVICE}"
+exit 1

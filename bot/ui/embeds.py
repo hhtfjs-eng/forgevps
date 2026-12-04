@@ -56,7 +56,8 @@ def help_embed(prefix: str) -> discord.Embed:
     embed.add_field(
         name="Your VPS",
         value=(
-            f"`{prefix}create [os] [ram] [cpu] [disk] [days]` - deploy a VPS\n"
+            f"`{prefix}create [os] [ram] [cpu] [disk] [days] [@user]` - deploy a VPS\n"
+            f"     ram <=32 = GB (1 = 1024MB); @user = assign owner (admins only)\n"
             f"`{prefix}list` - list your VPS\n"
             f"`{prefix}manage <id>` - interactive control panel\n"
             f"`{prefix}info <id>` - VPS details\n"
@@ -87,7 +88,7 @@ def catalog_embed(catalog, prefix: str, backend, storage_pool: str) -> discord.E
         title="Verified OS images",
         description=(
             "Only images verified against the backend are listed. "
-            f"Deploy with `{prefix}create <key> [ram_mb] [cpu] [disk_gb] [days]`."
+            f"Deploy with `{prefix}create <key> [ram] [cpu] [disk_gb] [days] [@user]`."
         ),
         color=PRIMARY,
     )
@@ -123,7 +124,7 @@ def _all_images():
 
 
 def created_embed(vps, image_label: str, elapsed_ms: int, node_name: str,
-                  expires_text: str) -> discord.Embed:
+                  expires_text: str, owner_mention: str = "") -> discord.Embed:
     seconds = elapsed_ms / 1000.0
     embed = discord.Embed(
         title=f"VPS #{vps.id} deployed",
@@ -134,10 +135,18 @@ def created_embed(vps, image_label: str, elapsed_ms: int, node_name: str,
         color=OK if elapsed_ms < 5000 else WARN,
     )
     _field(embed, "Image", image_label)
+    if owner_mention:
+        _field(embed, "Owner", owner_mention)
     _field(embed, "Resources", vps.config_text)
     _field(embed, "Expires", expires_text)
     _field(embed, "SSH", "installing in background - you will get a DM")
-    embed.set_footer(text="Credentials were sent to your DMs. Use !manage for the control panel.")
+    if owner_mention:
+        embed.set_footer(
+            text=f"Credentials were sent to {owner_mention} by DM. "
+                 "Use !manage for the control panel."
+        )
+    else:
+        embed.set_footer(text="Credentials were sent to your DMs. Use !manage for the control panel.")
     return embed
 
 
