@@ -197,7 +197,7 @@ class CreateCog(commands.Cog):
             if target is None:
                 await send_error(
                     ctx,
-                    f"Could not resolve <@{owner_id}?>.",
+                    f"Could not resolve <@{owner_id}>.",
                     "Mention a real user, e.g. `!create ubuntu24 1 1 1 30 @user`.",
                 )
                 return
