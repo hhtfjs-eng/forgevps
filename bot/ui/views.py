@@ -192,11 +192,17 @@ class ManageView(discord.ui.View):
         if row and row["status"] == "active" and row["url"]:
             await self._ack(interaction, f"SSHX session: {row['url']}")
             return
-        await self._ack(interaction, "Starting a new SSHX session (10-25s)...")
+        await self._ack(
+            interaction, "Starting a new SSHX session (usually 10-25s, up to 60s)..."
+        )
         try:
+            from ..core.resources import family_for
             from ..integrations import sshx as sshx_mod
 
-            url = await sshx_mod.start_sshx(self.bot.backend, self.vps.container_name)
+            family = family_for(self.vps.os)
+            url = await sshx_mod.start_sshx(
+                self.bot.backend, self.vps.container_name, family
+            )
             await self._upsert_tunnel("sshx", url=url)
         except Exception as exc:
             await self._ack_error(interaction, f"SSHX failed: {exc}")
