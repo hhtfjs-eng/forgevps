@@ -14,12 +14,13 @@ any other VPS bot.
   application commands are registered anywhere.
 - **Local node only** - auto-detects `incus` or `lxd`; containers are created
   on the same host. No remote/multi-node mode by design.
-- **Fast creation** - OS images are cached locally after their first use;
-  deployment time is measured with `time.perf_counter()` and the real value is
-  shown in Discord.
-- **Verified OS catalog** - an image is only shown to users after its
-  availability was verified against the backend (cached locally or confirmed
-  on the remote image server).
+- **Fast creation** - `lxc launch` downloads-and-caches a missing image by
+  itself (no separate pre-pull step), the disk limit and IP discovery run in
+  parallel, and deployment time is measured with `time.perf_counter()`; the
+  real value is shown in Discord.
+- **Verified OS catalog** - every supported image is verified against the
+  backend in parallel (cached locally or confirmed on the remote image
+  server); only verified images are offered to users.
 - **Honest reporting** - no step fakes success: failures raise, are recorded in
   the database and are shown to the user with the actual error text.
 - **Credentials stay private** - root passwords are sent as direct messages,
@@ -47,7 +48,7 @@ Run `!node` to see which images are verified on your node right now.
 
 - Ubuntu 22.04+, Debian 12+ or a similar distribution with `apt`
 - root access, 2 GB+ RAM (4 GB recommended), x86_64 or aarch64
-- LXD or Incus (the installer offers to install Incus automatically)
+- LXD or Incus (the installer installs one automatically when missing)
 - A Discord application with a bot token and **MESSAGE CONTENT INTENT**
   enabled in the Developer Portal (Bot -> Privileged Gateway Intents)
 - Your Discord user ID (enable Developer Mode, right-click yourself, Copy ID)
@@ -70,11 +71,16 @@ configuration:
 
 It then writes `/opt/forgevps/.env` and `/root/.env` (both mode `600`),
 creates the Python virtualenv, installs the `forgevps.service` systemd unit
-and prints a summary that reflects the *actual* result of every check. The
-LXD/Incus daemon is started and initialised automatically; if it cannot be
-reached the install still completes and the exact fix commands are printed.
-Images are not pre-pulled: the first `!create` for an OS downloads its image
-once and caches it locally, so the installer stays fast.
+and prints a summary that reflects the *actual* result of every check.
+
+**Every dependency is installed automatically, with no prompts:** the
+Incus/LXD backend (apt Incus first, snap LXD as fallback), `python3` +
+`python3-venv`, and the pip requirements. Steps that are already satisfied
+are skipped entirely - a re-run on a configured host finishes in seconds.
+The LXD/Incus daemon is started and initialised automatically; if it cannot
+be reached the install still completes and the exact fix commands are
+printed. Images are not pre-pulled: the first `!create` for an OS downloads
+its image once and caches it locally, so the installer stays fast.
 
 ## Commands
 
@@ -83,7 +89,7 @@ once and caches it locally, so the installer stays fast.
 | Command | Description |
 | --- | --- |
 | `!help` | Show all commands |
-| `!create [os] [ram_mb] [cpu] [disk_gb] [days]` | Deploy a new VPS (defaults: `ubuntu24 1024 1 10` + configured expiry) |
+| `!create [os] [ram] [cpu] [disk_gb] [days] [@user]` | Deploy a new VPS (defaults: `ubuntu24 1024 1 10` + configured expiry) |
 | `!list` | List your VPS |
 | `!manage <id>` | Interactive control panel (buttons below) |
 | `!info <id>` | Detailed VPS information |
@@ -96,6 +102,18 @@ once and caches it locally, so the installer stays fast.
 | `!status` | Bot and node status |
 | `!health [id]` | AI health agent report |
 | `!node` | Node resources + verified image catalog |
+
+**How `!create` reads its arguments** (example: `!create ubuntu24 1 1 1 30 @user`):
+
+- RAM numbers `<= 32` are interpreted as GB (`1` = 1024 MB); anything larger
+  is already MB. Out-of-range values are clamped into the allowed limits and
+  the applied specification is shown before deployment starts.
+- `@user` (admins only) creates the VPS **for that user**: it becomes their
+  VPS (`!list`, `!manage`, expiry DMs all belong to them) and the
+  credentials DM goes to them, never to a channel. Without `@user` the VPS
+  belongs to whoever ran the command.
+- In the example above the result is: Ubuntu 24.04, 1 GB RAM, 1 vCPU,
+  5 GB disk (the allowed minimum), 30 days, owned by `@user`.
 
 ### Admin commands
 
@@ -180,9 +198,9 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest
 ```
 
-The test suite (38 tests) covers configuration validation, migrations, models
-and the deployment service using a fake container backend - no real LXD
-required.
+The test suite (50 tests) covers configuration validation, argument parsing,
+migrations, models and the deployment service using a fake container backend
+- no real LXD required.
 
 ## License
 
